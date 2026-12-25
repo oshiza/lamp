@@ -441,7 +441,7 @@
         addStyles.added = true;
 
         var sh = 'text-shadow: 0 1px 3px rgba(0,0,0,0.95), 0 0 8px rgba(0,0,0,0.85), 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000;';
-        var bgCss = '.new-interface .full-start__background { position: absolute; top: -5em; left: 0; width: 100%; height: 108%; background-size: cover; background-position: center; background-repeat: no-repeat; z-index: 0; opacity: 0; transition: opacity 0.4s ease-in-out; } .new-interface .full-start__background.loaded { opacity: 1; } .new-interface .items-line__title { font-size: 1.15em !important; font-weight: 600 !important; ' + sh + ' } .new-interface .ni-breadcrumb-parent { font-size: 0.82em; font-style: italic; font-weight: 500; color: rgba(255, 255, 255, 0.75); text-shadow: 0 2px 4px rgba(0,0,0,0.95); }';
+        var bgCss = '.new-interface .full-start__background { position: absolute; top: -5em; left: 0; width: 100%; height: 108%; background-size: cover; background-position: center; background-repeat: no-repeat; z-index: 0; opacity: 0; transition: opacity 0.4s ease-in-out; } .new-interface .full-start__background.loaded { opacity: 1; } .new-interface .items-line__title { font-size: 1.25em !important; font-weight: 600 !important; ' + sh + ' } .new-interface .ni-breadcrumb-parent { font-size: 0.90em; font-style: italic; font-weight: 500; color: rgba(255, 255, 255, 0.75); text-shadow: 0 2px 4px rgba(0,0,0,0.95); }';
         var isWide = Lampa.Storage.get('wide_post') !== false;
 
         var css = isWide
