@@ -587,7 +587,9 @@
 
         if (year !== '0000') head.push('\x3cspan\x3e' + year + '\x3c/span\x3e');
         if (countries.length > 0) head.push(countries.join(', '));
-
+        var origTitle = movie.original_title || movie.original_name || '';
+        if (origTitle && origTitle !== (movie.title || movie.name)) head.push(origTitle);
+        
         if (Lampa.Storage.get('rat') !== false && rate > 0) {
             details.push(window.color_vote
                 ? '\x3cdiv class="full-start__rate rate--tmdb"\x3e\x3cdiv\x3e' + rate + '\x3c/div\x3e\x3cspan class="source--name"\x3eTMDB\x3c/span\x3e\x3c/div\x3e'
