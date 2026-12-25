@@ -651,20 +651,33 @@
 
         Lampa.SettingsApi.addParam({
             component: 'interface',
-            param: { name: 'style_interface', type: 'trigger', default: true },
+            param: { name: 'style_interface_menu', type: 'button' },
             field: { name: '\u0421\u0442\u0438\u043b\u044c\u043d\u044b\u0439 \u0438\u043d\u0442\u0435\u0440\u0444\u0435\u0439\u0441', description: '\u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438 \u044d\u043b\u0435\u043c\u0435\u043d\u0442\u043e\u0432' },
             onRender: function (el) {
                 setTimeout(function () {
-                    var target = $('.settings-param').filter(function () {
-                        return $(this).find('div').text().indexOf('\u0421\u0442\u0438\u043b\u044c\u043d\u044b\u0439 \u0438\u043d\u0442\u0435\u0440\u0444\u0435\u0439\u0441') !== -1;
-                    });
                     var anchor = $('div[data-name="interface_size"]');
-                    if (target.length && anchor.length) target.insertAfter(anchor);
+                    if (el && anchor.length) el.insertAfter(anchor);
                 }, 0);
                 el.on('hover:enter', function () {
                     Lampa.Settings.create('style_interface');
                     Lampa.Controller.enabled().controller.back = function () { Lampa.Settings.create('interface'); };
                 });
+            }
+        });
+
+        Lampa.SettingsApi.addParam({
+            component: 'style_interface',
+            param: { name: 'style_interface', type: 'trigger', default: true },
+            field: { name: '\u0421\u0442\u0430\u0442\u0443\u0441 \u043f\u043b\u0430\u0433\u0438\u043d\u0430' },
+            onRender: function (el) {
+                var updateLabel = function () {
+                    var active = Lampa.Storage.get('style_interface') !== false && Lampa.Storage.get('style_interface') !== 'false';
+                    el.find('.settings-param__value').text(active ? '\u0410\u043a\u0442\u0438\u0432\u043d\u043e' : '\u041d\u0435 \u0430\u043a\u0442\u0438\u0432\u043d\u043e');
+                };
+                el.css({ 'border-bottom': '2px solid rgba(255, 255, 255, 0.25)', 'margin-bottom': '0.6em', 'padding-bottom': '1em' });
+                el.find('.settings-param__name, .settings-param__value').css('font-weight', '700');
+                setTimeout(updateLabel, 0);
+                el.on('hover:enter', function () { setTimeout(updateLabel, 10); });
             }
         });
 
@@ -685,9 +698,10 @@
             Lampa.SettingsApi.addParam({ component: 'style_interface', param: { name: o[0], type: 'trigger', default: o[1] }, field: { name: o[2] } });
         });
 
-        if (!Lampa.Storage.get('int_plug', 'false')) {
-            Lampa.Storage.set('int_plug', 'true');
-            opts.forEach(function (o) { Lampa.Storage.set(o[0], String(o[1])); });
+        if (!Lampa.Storage.get('int_plug_v2', false)) {
+            Lampa.Storage.set('int_plug_v2', true);
+            Lampa.Storage.set('style_interface', true);
+            opts.forEach(function (o) { Lampa.Storage.set(o[0], o[1]); });
         }
     }
 
