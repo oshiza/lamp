@@ -27,11 +27,12 @@
         });
 
         wrap(mainMap.Create, 'onCreateAndAppend', function (original, args) {
-            var element = args && args[0];
-            if (this.__newInterfaceEnabled && element) {
-                prepareLineData(element);
+            var result = original ? original.apply(this, args) : undefined;
+            if (this.__newInterfaceEnabled) {
+                var element = result || (args && args[0]);
+                if (element) prepareLineData(element);
             }
-            return original ? original.apply(this, args) : undefined;
+            return result;
         });
 
         wrap(mainMap.Items, 'onAppend', function (original, args) {
@@ -125,6 +126,27 @@
 
             updateBackground: function (data) {
                 if (!data) return;
+
+                var self = this;
+                clearTimeout(this.backgroundTimer);
+
+                var backdropUrl = data.backdrop_path ? Lampa.Api.img(data.backdrop_path, 'w1280') : '';
+                var slideshowEnabled = Lampa.Storage.get('interface_slideshow') === true || Lampa.Storage.get('interface_slideshow') === 'true';
+
+                if (!slideshowEnabled && backdropUrl && backdropUrl === this.backgroundLast) {
+                    return;
+                }
+
+                this.backgroundTimer = setTimeout(function () {
+                    self.backgroundTimer = null;
+                    self.applyBackground(data);
+                }, 300);
+            },
+
+            applyBackground: function (data) {
+                if (!data) return;
+
+                var self = this;
                 var slideshowEnabled = Lampa.Storage.get('interface_slideshow') === true || Lampa.Storage.get('interface_slideshow') === 'true';
                 var itemId = data.id;
                 var mediaType = data.media_type === 'tv' || data.name || data.number_of_episodes ? 'tv' : 'movie';
@@ -144,7 +166,6 @@
 
                 if (!slideshowEnabled || !itemId) return;
 
-                var self = this;
                 if (this.slideCache[itemId]) {
                     this.startSlideshow(itemId, this.slideCache[itemId]);
                     return;
@@ -221,7 +242,7 @@
                         };
                         loader.src = imgUrl;
                     }, 420);
-                }, 5000);
+                }, 10000);
             },
 
             stopSlideshow: function () {
@@ -235,14 +256,18 @@
                 this.slideRequestId = null;
                 if (this.background) this.background.style.opacity = '1';
             },
+
             reset: function () {
+                clearTimeout(this.backgroundTimer);
+                this.backgroundTimer = null;
                 this.stopSlideshow();
                 info.empty();
             },
 
             destroy: function () {
-                this.stopSlideshow();
                 clearTimeout(this.backgroundTimer);
+                this.backgroundTimer = null;
+                this.stopSlideshow();
                 info.destroy();
                 var container = main.render(true);
                 if (container) container.classList.remove('new-interface');
@@ -267,7 +292,7 @@
                 if (!item) return;
                 item.params = item.params || {};
                 item.params.style = item.params.style || {};
-                item.params.style.name = cardStyle;
+                if (!item.params.style.name) item.params.style.name = cardStyle;
             });
         }
     }
@@ -295,16 +320,27 @@
         card.params.style = card.params.style || {};
         card.params.style.name = isWide ? 'wide' : 'small';
 
-        card.use({
+        var handlers = {
             onFocus: function () { state.update(card.data); },
             onHover: function () { state.update(card.data); },
             onTouch: function () { state.update(card.data); },
             onVisible: function () { applyCardBackdrop(card); },
             onUpdate: function () { applyCardBackdrop(card); },
-            onDestroy: function () { delete card.__newInterfaceCard; }
-        });
+            onDestroy: function () {
+                delete card.__newInterfaceCard;
+                card.__newInterfaceHandlers = null;
+            }
+        };
+        card.__newInterfaceHandlers = handlers;
+        card.use(handlers);
 
         applyCardBackdrop(card);
+    }
+
+    function undecorateCard(card) {
+        if (!card) return;
+        delete card.__newInterfaceCard;
+        delete card.__newInterfaceHandlers;
     }
 
     function getCardData(card, element, index) {
@@ -335,17 +371,18 @@
         if (!container) return;
         var titleEl = container.querySelector('.items-line__title');
         if (!titleEl) return;
-        if (!titleEl.__origTitle) {
-            titleEl.__origTitle = (element && element.title ? element.title : titleEl.textContent || '').trim();
+        if (!titleEl.dataset.origTitle) {
+            titleEl.dataset.origTitle = (element && element.title ? element.title : titleEl.textContent || '').trim();
         }
+        var orig = titleEl.dataset.origTitle;
         var parentTitle = (main && main.object && main.object.title ? main.object.title : '').trim();
-        if (parentTitle && titleEl.__origTitle && parentTitle.toLowerCase() !== titleEl.__origTitle.toLowerCase()) {
-            titleEl.textContent = parentTitle + ' \u2014 ' + titleEl.__origTitle;
+        if (parentTitle && orig && parentTitle.toLowerCase() !== orig.toLowerCase()) {
+            titleEl.textContent = parentTitle + ' \u2014 ' + orig;
         }
     }
 
     function attachLineHandlers(main, line, element) {
-        if (line.__newInterfaceLine) return;
+        if (!line || line.__newInterfaceLine) return;
         line.__newInterfaceLine = true;
 
         var state = ensureState(main);
@@ -353,7 +390,7 @@
 
         updateLineBreadcrumb(main, line, element);
 
-        line.use({
+        var handlers = {
             onInstance: function (card) { applyToCard(card); },
             onActive: function (card, itemData) {
                 updateLineBreadcrumb(main, line, element);
@@ -370,9 +407,15 @@
             onMore: function () { state.reset(); },
             onDestroy: function () {
                 state.reset();
+                if (line.items && Array.isArray(line.items)) {
+                    line.items.forEach(undecorateCard);
+                }
                 delete line.__newInterfaceLine;
+                delete line.__newInterfaceHandlers;
             }
-        });
+        };
+        line.__newInterfaceHandlers = handlers;
+        line.use(handlers);
 
         if (Array.isArray(line.items) && line.items.length) {
             line.items.forEach(applyToCard);
@@ -413,9 +456,12 @@
         this.html = null;
         this.timer = null;
         var NetClass = Lampa.Request || Lampa.Reguest;
-        this.network = new NetClass();
+        this.network = NetClass ? new NetClass() : null;
         this.loaded = {};
+        this.logoCache = {};
+        this.logoTimer = null;
         this.currentUrl = null;
+        this.currentLogoKey = null;
     }
 
     InterfaceInfo.prototype.create = function () {
@@ -436,43 +482,66 @@
         return js ? this.html[0] : this.html;
     };
 
+    InterfaceInfo.prototype.setTitle = function (data) {
+        if (!this.html) return;
+        this.html.find('.new-interface-info__title').text(
+            (data && (data.title || data.name)) || ''
+        );
+    };
+
     InterfaceInfo.prototype.update = function (data) {
         if (!data || !this.html) return;
         this.html.find('.new-interface-info__head,.new-interface-info__details').text('---');
 
-        if (Lampa.Storage.get('logo_card_style') !== false) {
-            var mediaType = data.name ? 'tv' : 'movie';
-            var apiKey = Lampa.TMDB.key();
-            var url = Lampa.TMDB.api(mediaType + '/' + data.id + '/images?api_key=' + apiKey + '&language=' + Lampa.Storage.get('language'));
-            var self = this;
+        var self = this;
+        var mediaType = data.name && !data.title ? 'tv' : 'movie';
+        var logoKey = mediaType + ':' + data.id;
 
-            $.get(url, function (res) {
-                if (!self.html) return;
-                if (res && res.logos && res.logos[0]) {
-                    var logoPath = res.logos[0].file_path;
-                    if (logoPath !== '') {
-                        var imgSrc = Lampa.TMDB.image('t/p/w500' + logoPath.replace('.svg', '.png'));
-                        var imgHtml = Lampa.Storage.get('desc') !== false
-                            ? '\x3cimg style="margin-top: 0.2em; margin-bottom: 0.1em; max-height: 0.9em; max-width: 4.5em;" src="' + imgSrc + '" /\x3e'
-                            : '\x3cimg style="margin-top: 0.2em; margin-bottom: 0.1em; max-height: 1.4em; max-width: 4.5em;" src="' + imgSrc + '" /\x3e';
-                        self.html.find('.new-interface-info__title').html(imgHtml);
-                    } else {
-                        self.html.find('.new-interface-info__title').text(data.title || data.name || '');
-                    }
-                } else {
-                    self.html.find('.new-interface-info__title').text(data.title || data.name || '');
-                }
-            });
+        if (Lampa.Storage.get('logo_card_style') !== false && data.id && Lampa.TMDB) {
+            if (this.logoCache[logoKey]) {
+                this.drawLogo(this.logoCache[logoKey], data);
+            } else {
+                this.setTitle(data);
+                clearTimeout(this.logoTimer);
+                this.currentLogoKey = logoKey;
+                this.logoTimer = setTimeout(function () {
+                    var apiKey = Lampa.TMDB.key();
+                    var lang = Lampa.Storage.get('language') || 'ru';
+                    var url = Lampa.TMDB.api(mediaType + '/' + data.id + '/images?api_key=' + apiKey + '&language=' + lang);
+
+                    $.get(url, function (res) {
+                        var logo = res && res.logos && res.logos[0] ? res.logos[0] : null;
+                        self.logoCache[logoKey] = logo;
+                        if (self.currentLogoKey === logoKey) self.drawLogo(logo, data);
+                    }).fail(function () {
+                        if (self.currentLogoKey === logoKey) self.setTitle(data);
+                    });
+                }, 120);
+            }
         } else {
-            this.html.find('.new-interface-info__title').text(data.title || data.name || '');
+            this.setTitle(data);
         }
 
         if (Lampa.Storage.get('desc') !== false) {
             this.html.find('.new-interface-info__description').text(data.overview || Lampa.Lang.translate('full_notext'));
         }
 
-        Lampa.Background.change(Lampa.Api.img(data.backdrop_path, 'w200'));
+        if (Lampa.Background && typeof Lampa.Background.change === 'function') {
+            Lampa.Background.change(Lampa.Api.img(data.backdrop_path, 'w200'));
+        }
         this.load(data);
+    };
+
+    InterfaceInfo.prototype.drawLogo = function (logo, data) {
+        if (!this.html) return;
+        if (logo && logo.file_path) {
+            var imgSrc = Lampa.TMDB.image('t/p/w500' + logo.file_path.replace('.svg', '.png'));
+            var maxH = Lampa.Storage.get('desc') !== false ? '0.9em' : '1.4em';
+            var imgHtml = '\x3cimg style="margin-top: 0.2em; margin-bottom: 0.1em; max-height: ' + maxH + '; max-width: 4.5em;" src="' + imgSrc + '" /\x3e';
+            this.html.find('.new-interface-info__title').html(imgHtml);
+        } else {
+            this.setTitle(data);
+        }
     };
 
     InterfaceInfo.prototype.load = function (data) {
@@ -480,9 +549,10 @@
         var source = data.source || 'tmdb';
         if (source !== 'tmdb' && source !== 'cub') return;
         if (!Lampa.TMDB || typeof Lampa.TMDB.api !== 'function' || typeof Lampa.TMDB.key !== 'function') return;
+        if (!this.network) return;
 
         var mediaType = data.media_type === 'tv' || data.name ? 'tv' : 'movie';
-        var lang = Lampa.Storage.get('language');
+        var lang = Lampa.Storage.get('language') || 'ru';
         var url = Lampa.TMDB.api(mediaType + '/' + data.id + '?api_key=' + Lampa.TMDB.key() + '&append_to_response=content_ratings,release_dates&language=' + lang);
 
         this.currentUrl = url;
@@ -502,6 +572,7 @@
             });
         }, 100);
     };
+
     InterfaceInfo.prototype.draw = function (movie) {
         if (!movie || !this.html) return;
 
@@ -509,8 +580,10 @@
         var rate = parseFloat((movie.vote_average || 0) + '').toFixed(1);
         var head = [];
         var details = [];
-        var countries = Lampa.Api.sources.tmdb.parseCountries(movie);
-        var pg = Lampa.Api.sources.tmdb.parsePG(movie);
+
+        var tmdbSrc = Lampa.Api && Lampa.Api.sources && Lampa.Api.sources.tmdb;
+        var countries = tmdbSrc && typeof tmdbSrc.parseCountries === 'function' ? tmdbSrc.parseCountries(movie) : [];
+        var pg = tmdbSrc && typeof tmdbSrc.parsePG === 'function' ? tmdbSrc.parsePG(movie) : '';
 
         if (year !== '0000') head.push('\x3cspan\x3e' + year + '\x3c/span\x3e');
         if (countries.length > 0) head.push(countries.join(', '));
@@ -547,7 +620,7 @@
         }
 
         this.html.find('.new-interface-info__head').empty().append(head.join(', '));
-        this.html.find('.new-interface-info__details').html(details.join('\x3cspan class="new-interface-info__split"\x3e&#9679;\x3c/span\x3e'));
+        this.html.find('.new-interface-info__details').html(details.join('\x3cspan class="new-interface-info__split"\x3e\u25cf\x3c/span\x3e'));
     };
 
     InterfaceInfo.prototype.empty = function () {
@@ -556,9 +629,12 @@
 
     InterfaceInfo.prototype.destroy = function () {
         clearTimeout(this.timer);
-        this.network.clear();
+        clearTimeout(this.logoTimer);
+        if (this.network) this.network.clear();
         this.loaded = {};
+        this.logoCache = {};
         this.currentUrl = null;
+        this.currentLogoKey = null;
         if (this.html) { this.html.remove(); this.html = null; }
     };
 
@@ -578,7 +654,13 @@
             param: { name: 'style_interface', type: 'trigger', default: true },
             field: { name: '\u0421\u0442\u0438\u043b\u044c\u043d\u044b\u0439 \u0438\u043d\u0442\u0435\u0440\u0444\u0435\u0439\u0441', description: '\u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438 \u044d\u043b\u0435\u043c\u0435\u043d\u0442\u043e\u0432' },
             onRender: function (el) {
-                setTimeout(function () { $('.settings-param > div:contains("\u0421\u0442\u0438\u043b\u044c\u043d\u044b\u0439 \u0438\u043d\u0442\u0435\u0440\u0444\u0435\u0439\u0441")').parent().insertAfter($('div[data-name="interface_size"]')); }, 0);
+                setTimeout(function () {
+                    var target = $('.settings-param').filter(function () {
+                        return $(this).find('div').text().indexOf('\u0421\u0442\u0438\u043b\u044c\u043d\u044b\u0439 \u0438\u043d\u0442\u0435\u0440\u0444\u0435\u0439\u0441') !== -1;
+                    });
+                    var anchor = $('div[data-name="interface_size"]');
+                    if (target.length && anchor.length) target.parent().insertAfter(anchor);
+                }, 0);
                 el.on('hover:enter', function () {
                     Lampa.Settings.create('style_interface');
                     Lampa.Controller.enabled().controller.back = function () { Lampa.Settings.create('interface'); };
