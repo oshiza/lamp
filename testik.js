@@ -659,7 +659,7 @@
                         return $(this).find('div').text().indexOf('\u0421\u0442\u0438\u043b\u044c\u043d\u044b\u0439 \u0438\u043d\u0442\u0435\u0440\u0444\u0435\u0439\u0441') !== -1;
                     });
                     var anchor = $('div[data-name="interface_size"]');
-                    if (target.length && anchor.length) target.parent().insertAfter(anchor);
+                    if (target.length && anchor.length) target.insertAfter(anchor);
                 }, 0);
                 el.on('hover:enter', function () {
                     Lampa.Settings.create('style_interface');
